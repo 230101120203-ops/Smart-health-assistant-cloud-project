@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Smart Health Assistant — Chat</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/static/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="chat-container">
+    <header>
+      <h1>Smart Health Assistant</h1>
+      <p class="muted">AI Health Assistant — For demonstration purposes only. Not a certified medical tool.</p>
+    </header>
+
+    <main id="chat">
+      <!-- Permanent welcome message -->
+      <div class="message bot">
+        <div class="message-content">
+          Hello! I'm your health assistant. You can describe your symptoms or ask health-related questions.
+        </div>
+      </div>
+    </main>
+
+    <section class="panel">
+      <form id="chatForm">
+        <input id="messageInput" placeholder="Describe your symptoms (e.g., I have fever and headache since 2 days)..." autocomplete="off" autofocus>
+        <button type="submit">Send</button>
+      </form>
+    </section>
+
+    <footer>
+      <small><strong>Disclaimer:</strong> This is a demo application. For medical emergencies or serious conditions, please consult certified medical professionals immediately.</small>
+    </footer>
+  </div>
+
+  <script>
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('chatForm');
+    const input = document.getElementById('messageInput');
+
+    // Add a new message
+    function addMessage(text, cls='user') {
+      const div = document.createElement('div');
+      div.className = 'message ' + cls;
+      const inner = document.createElement('div');
+      inner.className = 'message-content';
+      inner.innerHTML = text;
+      div.appendChild(inner);
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    // Create typing indicator
+    function showTypingIndicator() {
+      const div = document.createElement('div');
+      div.className = 'message bot bot-temp';
+      const inner = document.createElement('div');
+      inner.className = 'message-content';
+      inner.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+      div.appendChild(inner);
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    // Send message to server
+    async function sendToServer(payload) {
+      try {
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (error) {
+        console.error('Error:', error);
+        return { type: 'text', reply: 'Sorry, there was an error connecting to the server. Please try again.' };
+      }
+    }
+
+    // Handle form submit
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = input.value.trim();
+
+      if (!msg) return;
+
+      // Show user message
+      addMessage(msg, 'user');
+      input.value = '';
+
+      // Prepare payload
+      const payload = { message: msg, symptoms: null };
+
+      // Show typing indicator
+      const typingIndicator = showTypingIndicator();
+
+      const botResp = await sendToServer(payload);
+
+      // Remove typing indicator
+      typingIndicator.remove();
+
+      // Handle bot response
+      if (botResp.type === 'diagnosis') {
+        let html = `<strong>Detected Symptoms:</strong> ${botResp.selected_symptoms.join(', ')}<br/><br/>`;
+        html += `<strong>Top Suggestions:</strong><br/>`;
+        botResp.predictions.forEach((p,i) => {
+          html += `<div class="pred"><b>${i+1}. ${p.disease}</b> — ${(p.probability*100).toFixed(1)}%<br>`;
+          if (p.precautions && p.precautions.length) {
+            html += `<em>Precautions:</em><ul>`;
+            p.precautions.forEach(x => html += `<li>${x}</li>`);
+            html += `</ul>`;
+          }
+          html += `</div>`;
+        });
+        html += `<div class="advice"><em>${botResp.advice}</em></div>`;
+        addMessage(html, 'bot');
+      } else if (botResp.type === 'text') {
+        addMessage(botResp.reply, 'bot');
+      } else {
+        addMessage("Sorry, I didn't understand that. Please describe your symptoms clearly.", 'bot');
+      }
+    });
+
+    // Auto-focus input
+    input.focus();
+  </script>
+</body>
+</html>
